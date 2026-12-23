@@ -4,6 +4,8 @@ import { Sparkles } from 'lucide-react';
 import { Layout } from './components/Layout';
 import { CloudSyncControl } from './components/CloudSyncControl';
 import { AiScenarioModal } from './components/AiScenarioModal';
+import { LifeDecisionView } from './views/LifeDecisionView';
+import { SavedDecisionsView } from './views/SavedDecisionsView';
 import { WorkspaceView } from './views/WorkspaceView';
 import { MatrixStudioView } from './views/MatrixStudioView';
 import { KuhnTreeView } from './views/KuhnTreeView';
@@ -23,7 +25,6 @@ export function App() {
   useEffect(() => {
     const unsubPy = computeRouter.subscribePyodideBoot(setPyStatus);
     const unsubSync = subscribeSyncStatus(setSyncStatus);
-    computeRouter.warmupPyodide();
     void syncWorkspaceWithCloud();
     return () => {
       unsubPy();
@@ -39,8 +40,13 @@ export function App() {
         extraHeaderAction={<CloudSyncControl status={syncStatus} />}
       >
         <Routes>
+          {/* Default Personal Uzbek Decision Assistant */}
+          <Route path="/" element={<LifeDecisionView />} />
+          <Route path="/my-decisions" element={<SavedDecisionsView />} />
+
+          {/* Pro Laboratoriya (all 8 Phase 1-4 technical views preserved) */}
           <Route
-            path="/"
+            path="/pro"
             element={
               <WorkspaceView
                 extraToolbar={

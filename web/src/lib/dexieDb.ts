@@ -29,15 +29,30 @@ export interface StoredSolverResult {
   created_at: string;
 }
 
+export interface StoredLifeScenario {
+  id: string;
+  title: string;
+  domain: string;
+  situation_type: string;
+  payload: unknown;
+  updated_at: string;
+}
+
 export class StratEngineDatabase extends Dexie {
   game_models!: Table<StoredGameModel, string>;
   solver_results!: Table<StoredSolverResult, string>;
+  life_scenarios!: Table<StoredLifeScenario, string>;
 
   constructor() {
     super('StratEngineDB');
     this.version(1).stores({
       game_models: 'id, title, paradigm, canonical_sha256, updated_at, sync_status',
       solver_results: 'id, model_id, cache_key, compute_tier, created_at',
+    });
+    this.version(2).stores({
+      game_models: 'id, title, paradigm, canonical_sha256, updated_at, sync_status',
+      solver_results: 'id, model_id, cache_key, compute_tier, created_at',
+      life_scenarios: 'id, title, domain, situation_type, updated_at',
     });
   }
 }

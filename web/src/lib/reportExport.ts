@@ -280,3 +280,167 @@ export function downloadDecisionPdf(
   a.click();
   URL.revokeObjectURL(url);
 }
+
+export async function generateLifeReportDocxBytes(
+  scenarioTitle: string,
+  domain: string,
+  analysis: import('./lifeDecisionEngine').LifeAnalysisResult,
+): Promise<Uint8Array> {
+  const rows = [
+    new TableRow({
+      children: ['Oʻrin', 'Variant', 'Kutilayotgan', 'Eng yomon', 'Eng yaxshi', 'Ball'].map(
+        (h) =>
+          new TableCell({
+            children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, size: 18 })] })],
+          }),
+      ),
+    }),
+    ...analysis.optionCards.map(
+      (c) =>
+        new TableRow({
+          children: [`#${c.rank}`, c.name, c.expectedValue, c.worstCase, c.bestCase, String(c.score)].map(
+            (v) =>
+              new TableCell({
+                children: [new Paragraph({ children: [new TextRun({ text: v, size: 18 })] })],
+              }),
+          ),
+        }),
+    ),
+  ];
+
+  const doc = new Document({
+    sections: [
+      {
+        children: [
+          new Paragraph({
+            heading: HeadingLevel.TITLE,
+            children: [new TextRun({ text: 'Hayotiy Qaror Hisoboti', bold: true })],
+          }),
+          new Paragraph({
+            children: [
+              new TextRun({ text: `Vaziyat: ${scenarioTitle}`, bold: true, size: 22 }),
+              new TextRun({ text: `   |   Soha: ${domain}   |   Tur: ${analysis.classification.titleUz}`, size: 18 }),
+            ],
+          }),
+          new Paragraph({ text: '' }),
+          new Paragraph({ heading: HeadingLevel.HEADING_1, text: '1. Bosh Tavsiya' }),
+          new Paragraph({ children: [new TextRun({ text: analysis.verdictHeadlineUz, bold: true, size: 22 })] }),
+          new Paragraph({ text: analysis.verdictExplanationUz }),
+          ...(analysis.tippingPointUz ? [new Paragraph({ text: analysis.tippingPointUz })] : []),
+          new Paragraph({ text: '' }),
+          new Paragraph({ heading: HeadingLevel.HEADING_1, text: '2. Qaror Variantlari Taqqoslanishi' }),
+          new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows }),
+          new Paragraph({ text: '' }),
+          new Paragraph({ heading: HeadingLevel.HEADING_1, text: '3. Ogohlantirishlar va Xulosalar' }),
+          ...analysis.warningsUz.map(
+            (w) =>
+              new Paragraph({
+                children: [
+                  new TextRun({ text: `${w.title}: `, bold: true, size: 20 }),
+                  new TextRun({ text: w.detail, size: 20 }),
+                ],
+              }),
+          ),
+          new Paragraph({ text: '' }),
+          new Paragraph({ heading: HeadingLevel.HEADING_1, text: '4. Matematik Tafsilotlar' }),
+          ...analysis.mathDetailsUz.map(
+            (d) =>
+              new Paragraph({
+                children: [
+                  new TextRun({ text: `${d.label}: `, bold: true, size: 18 }),
+                  new TextRun({ text: d.value, size: 18 }),
+                ],
+              }),
+          ),
+        ],
+      },
+    ],
+  });
+
+  const blob = await Packer.toBlob(doc);
+  if (typeof blob.arrayBuffer === 'function') {
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+  const buf = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error || new Error('Failed to read DOCX blob'));
+    reader.readAsArrayBuffer(blob);
+  });
+  return new Uint8Array(buf);
+}
+
+export async function downloadLifeReportDocx(
+  scenarioTitle: string,
+  domain: string,
+  analysis: import('./lifeDecisionEngine').LifeAnalysisResult,
+): Promise<void> {
+  const bytes = await generateLifeReportDocxBytes(scenarioTitle, domain, analysis);
+  const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${scenarioTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-qaror-hisoboti.docx`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function generateLifeReportPdfBytes(
+  scenarioTitle: string,
+  domain: string,
+  analysis: import('./lifeDecisionEngine').LifeAnalysisResult,
+): Uint8Array {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  let y = 48;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(16);
+  doc.text('StratEngine — Hayotiy Qaror Hisoboti', 40, y);
+  y += 22;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.text(`Vaziyat: ${scenarioTitle} | Soha: ${domain}`, 40, y);
+  y += 16;
+  doc.text(`Tasnif: ${analysis.classification.titleUz}`, 40, y);
+  y += 24;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text(analysis.verdictHeadlineUz, 40, y);
+  y += 16;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  const explLines = doc.splitTextToSize(analysis.verdictExplanationUz, 515) as string[];
+  doc.text(explLines, 40, y);
+  y += explLines.length * 13 + 16;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text('Variantlar:', 40, y);
+  y += 16;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  for (const c of analysis.optionCards) {
+    const line = `#${c.rank} ${c.name} | Kutilayotgan: ${c.expectedValue} | Min: ${c.worstCase} | Max: ${c.bestCase}`;
+    const ls = doc.splitTextToSize(line, 515) as string[];
+    doc.text(ls, 40, y);
+    y += ls.length * 13 + 2;
+  }
+  return new Uint8Array(doc.output('arraybuffer'));
+}
+
+export function downloadLifeReportPdf(
+  scenarioTitle: string,
+  domain: string,
+  analysis: import('./lifeDecisionEngine').LifeAnalysisResult,
+): void {
+  const bytes = generateLifeReportPdfBytes(scenarioTitle, domain, analysis);
+  const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
+    type: 'application/pdf',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${scenarioTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-qaror-hisoboti.pdf`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
