@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html, body, #root {
+  min-height: 100%;
+  background-color: #F8F9FA;
+  color: #0F172A;
+  font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.font-mono-math {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp editorial tables */
+.data-table th {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #475569;
+  border-bottom: 1px solid #CBD5E1;
+  background-color: #F1F5F9;
+}
+
+.data-table td {
+  border-bottom: 1px solid #E2E8F0;
+}
+
+/* React Flow polish */
+.react-flow__node {
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+.react-flow__edge-text {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+}
