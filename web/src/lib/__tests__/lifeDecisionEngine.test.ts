@@ -56,6 +56,16 @@ describe('Hayotiy Qaror Yordamchisi — Classifier & Exact Math Engine', () => {
     expect(res.mathDetailsUz.some((d) => d.value.includes('200/3') && d.value.includes('50/3'))).toBe(true);
     // In Glove Market, {Sarmoyador + Ijrochi 1} gets 66.7+16.7=83.3 < 100, so Core breakaway warning MUST fire!
     expect(res.warningsUz.some((w) => w.title.includes('Ajralib chiqish xavfi'))).toBe(true);
+    expect(res.partnershipAnalysis).toBeDefined();
+    expect(res.partnershipAnalysis?.totalValue).toBe(100);
+    expect(res.partnershipAnalysis?.isCoreStable).toBe(false);
+    expect(res.partnershipAnalysis?.partners.length).toBe(3);
+    expect(res.partnershipAnalysis?.coalitions.length).toBe(6);
+    const unstablePair = res.partnershipAnalysis?.coalitions.find(
+      (c) => c.members.includes('Sarmoyador') && c.members.includes('Ijrochi 1'),
+    );
+    expect(unstablePair?.stable).toBe(false);
+    expect(unstablePair?.margin).toBeCloseTo(-16.67, 1);
   });
 
   it('5. Moliya investitsiya computes Expected Value, Maximin, Savage Regret & shifts with risk slider', async () => {

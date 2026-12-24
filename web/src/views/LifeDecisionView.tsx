@@ -179,6 +179,45 @@ export function LifeDecisionView() {
     return keys;
   }, [scenario.partnershipData.partners]);
 
+  const partnershipChartData = useMemo(() => {
+    const pa = analysis?.partnershipAnalysis;
+    if (!pa) return null;
+    const names = pa.partners.map((p) => p.name);
+    const maxVal = Math.max(1, ...pa.partners.map((p) => Math.max(p.solo, p.shapley)));
+    return {
+      data: [
+        {
+          type: 'bar',
+          name: 'Yolgʻiz qiymati',
+          x: names,
+          y: pa.partners.map((p) => p.solo),
+          text: pa.partners.map((p) => `${p.solo}`),
+          textposition: 'outside',
+          marker: { color: '#94A3B8' },
+        },
+        {
+          type: 'bar',
+          name: 'Shapley adolatli ulushi',
+          x: names,
+          y: pa.partners.map((p) => p.shapley),
+          text: pa.partners.map((p) => `${p.shapley} (${p.sharePct}%)`),
+          textposition: 'outside',
+          marker: { color: '#059669' },
+        },
+      ],
+      layout: {
+        barmode: 'group',
+        title: { text: 'Yolgʻiz ishlash vs Adolatli Shapley ulushi', font: { size: 13 } },
+        yaxis: {
+          title: pa.unit || 'Qiymat',
+          range: [0, maxVal * 1.28],
+        },
+        margin: { t: 42, r: 20, b: 48, l: 52 },
+        legend: { orientation: 'h', y: -0.22 },
+      },
+    };
+  }, [analysis]);
+
   return (
     <div className="space-y-7">
       {/* Warm Uzbek hero */}
@@ -868,98 +907,311 @@ export function LifeDecisionView() {
             ))}
           </section>
 
-          {/* What-If Sliders & Sensitivity Chart */}
-          <section className="grid gap-5 lg:grid-cols-12">
-            <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-5">
-              <h3 className="text-sm font-semibold text-slate-900">Jonli "Nima boʻlsa-chi?" (What-If)</h3>
+          {/* Cooperative Partnership Dedicated Visuals (Shapley + Core Stability) */}
+          {classification.type === 'SHERIKLIK_TAQSIMOTI' && analysis.partnershipAnalysis ? (
+            <div className="space-y-5">
+              <section className="grid gap-5 lg:grid-cols-12">
+                {/* Live coalition value sliders */}
+                <div className="space-y-3.5 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-5">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">Jonli jamoa qiymatlari (What-If)</h3>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Slayderlarni suring — har bir sherikning Shapley ulushi va Core barqarorligi darhol yangilanadi.
+                    </p>
+                  </div>
 
-              <div>
-                <div className="flex justify-between text-xs font-medium text-slate-700">
-                  <span>Xavfga munosabatingiz</span>
-                  <span className="font-mono-math">
-                    {riskStyle < 35 ? 'Ehtiyotkor' : riskStyle > 65 ? 'Tavakkalchi' : 'Muvozanatli'} ({riskStyle}%)
+                  <div className="space-y-3">
+                    {coalitionKeys.map((group) => {
+                      const key = group.join(',');
+                      const isGrand = group.length === scenario.partnershipData.partners.length;
+                      const rawNum = Number(String(scenario.partnershipData.coalitionValues[key] ?? '0').replace(',', '.'));
+                      const curVal = Number.isFinite(rawNum) ? rawNum : 0;
+                      const sliderMax = Math.max(
+                        100,
+                        Math.ceil((Math.max(analysis.partnershipAnalysis!.totalValue, curVal, 1) * 1.5) / 10) * 10,
+                      );
+                      return (
+                        <div
+                          key={key}
+                          className={`rounded-lg border p-2.5 ${
+                            isGrand ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-slate-50/60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-medium text-slate-800">
+                              {group.join(' + ')}
+                              {isGrand && (
+                                <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                  Toʻliq jamoa
+                                </span>
+                              )}
+                            </span>
+                            <span className="font-mono-math font-semibold text-slate-900">
+                              {curVal} {scenario.unitLabel}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={sliderMax}
+                            step={sliderMax > 500 ? 10 : 1}
+                            value={Math.max(0, Math.min(sliderMax, curVal))}
+                            onChange={(e) =>
+                              setScenario({
+                                ...scenario,
+                                partnershipData: {
+                                  ...scenario.partnershipData,
+                                  coalitionValues: {
+                                    ...scenario.partnershipData.coalitionValues,
+                                    [key]: e.target.value,
+                                  },
+                                },
+                              })
+                            }
+                            className="mt-1.5 w-full accent-emerald-600"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Shapley vs Solo chart + stacked percentage bar */}
+                <div className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-7">
+                  {partnershipChartData && (
+                    <PlotlyChart data={partnershipChartData.data} layout={partnershipChartData.layout} height={290} />
+                  )}
+
+                  {/* Stacked share bar */}
+                  <div className="rounded-lg border border-slate-100 bg-slate-50 p-3.5">
+                    <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-slate-700">
+                      <span>Umumiy foyda taqsimoti (100%)</span>
+                      <span className="font-mono-math text-slate-500">
+                        Jami: {analysis.partnershipAnalysis.totalValue} {analysis.partnershipAnalysis.unit}
+                      </span>
+                    </div>
+                    <div className="flex h-7 w-full overflow-hidden rounded-md bg-slate-200">
+                      {analysis.partnershipAnalysis.partners.map((p, idx) => {
+                        const colors = ['bg-emerald-600', 'bg-blue-600', 'bg-amber-500', 'bg-violet-600'];
+                        const width = Math.max(0, p.sharePct);
+                        return (
+                          <div
+                            key={p.name}
+                            style={{ width: `${width}%` }}
+                            className={`${colors[idx % colors.length]} flex items-center justify-center overflow-hidden px-1 text-[10px] font-semibold text-white transition-all`}
+                            title={`${p.name}: ${p.shapley} ${analysis.partnershipAnalysis!.unit} (${p.sharePct}%)`}
+                          >
+                            {width >= 14 ? `${p.sharePct}%` : ''}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap gap-3 text-[11px] text-slate-700">
+                      {analysis.partnershipAnalysis.partners.map((p, idx) => {
+                        const dots = ['bg-emerald-600', 'bg-blue-600', 'bg-amber-500', 'bg-violet-600'];
+                        return (
+                          <div key={p.name} className="flex items-center gap-1.5">
+                            <span className={`h-2.5 w-2.5 rounded-full ${dots[idx % dots.length]}`} />
+                            <span className="font-medium">{p.name}:</span>
+                            <span className="font-mono-math font-semibold">
+                              {p.shapley} {analysis.partnershipAnalysis!.unit} ({p.sharePct}%)
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Core Stability Visual Table */}
+              <section className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Core barqarorlik tekshiruvi — Kim ajralib ketishi mumkin?
+                    </h3>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Agar biror guruhning alohida topadigan qiymati (kulrang chiziq) jamoa ichidagi ulushidan (rangli chiziq) katta boʻlsa, ular chiqib ketishni xohlashi mumkin.
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                      analysis.partnershipAnalysis.isCoreStable
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                        : 'border-amber-200 bg-amber-50 text-amber-900'
+                    }`}
+                  >
+                    {analysis.partnershipAnalysis.isCoreStable ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Barqaror (Core ichida)
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="h-3.5 w-3.5" /> Ajralish xavfi bor
+                      </>
+                    )}
                   </span>
                 </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={riskStyle}
-                  onChange={(e) => setRiskStyle(Number(e.target.value))}
-                  className="mt-1.5 w-full"
-                />
-                <div className="mt-0.5 flex justify-between text-[10px] text-slate-400">
-                  <span>Xavfsizlik ustun</span>
-                  <span>Maksimal foyda ustun</span>
-                </div>
-              </div>
 
-              {(classification.type === 'QARAMA_QARSHI_RAQOBAT' ||
-                classification.type === 'UZOQ_MUDDATLI_ISHONCH' ||
-                classification.type === 'YASHIRIN_NIYAT_VA_MUOZANAT') && (
-                <>
-                  <div>
-                    <div className="flex justify-between text-xs font-medium text-slate-700">
-                      <span>"{scenario.matrixData.otherOptions[0]}" ehtimoli</span>
-                      <span className="font-mono-math font-semibold">{scenario.matrixData.opponentBeliefPct[0]}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={scenario.matrixData.opponentBeliefPct[0]}
-                      onChange={(e) => {
-                        const p0 = Number(e.target.value);
-                        setScenario({
-                          ...scenario,
-                          matrixData: { ...scenario.matrixData, opponentBeliefPct: [p0, 100 - p0] },
-                        });
-                      }}
-                      className="mt-1.5 w-full"
-                    />
+                <div className="mt-4 space-y-3">
+                  {analysis.partnershipAnalysis.coalitions.map((co) => {
+                    const maxScale = Math.max(
+                      1,
+                      analysis.partnershipAnalysis!.totalValue,
+                      co.standaloneValue,
+                      co.shapleySum,
+                    );
+                    const soloWidth = Math.min(100, Math.max(0, (co.standaloneValue / maxScale) * 100));
+                    const shapWidth = Math.min(100, Math.max(0, (co.shapleySum / maxScale) * 100));
+                    return (
+                      <div
+                        key={co.key}
+                        className={`rounded-lg border p-3.5 ${
+                          co.stable ? 'border-slate-200 bg-slate-50/40' : 'border-amber-200 bg-amber-50/50'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs font-semibold text-slate-900">{co.label}</div>
+                          <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                            <span className="text-slate-600">
+                              Alohida: <strong className="font-mono-math text-slate-900">{co.standaloneValue}</strong>
+                            </span>
+                            <span className="text-slate-600">
+                              Ulushi: <strong className="font-mono-math text-slate-900">{co.shapleySum}</strong>
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-mono-math text-[10px] font-semibold ${
+                                co.stable ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                              }`}
+                            >
+                              {co.stable ? `✓ Barqaror (+${co.margin})` : `⚠ Xavf (${co.margin})`}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="mt-2.5 space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <span className="w-16 shrink-0 text-[10px] text-slate-500">Alohida ketsa</span>
+                            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+                              <div
+                                className="h-full rounded-full bg-slate-500 transition-all"
+                                style={{ width: `${soloWidth}%` }}
+                              />
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="w-16 shrink-0 text-[10px] text-slate-500">Jamoa ulushi</span>
+                            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+                              <div
+                                className={`h-full rounded-full transition-all ${
+                                  co.stable ? 'bg-emerald-600' : 'bg-rose-500'
+                                }`}
+                                style={{ width: `${shapWidth}%` }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+          ) : (
+            /* What-If Sliders & Sensitivity Chart (Other models) */
+            <section className="grid gap-5 lg:grid-cols-12">
+              <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-5">
+                <h3 className="text-sm font-semibold text-slate-900">Jonli "Nima boʻlsa-chi?" (What-If)</h3>
+
+                <div>
+                  <div className="flex justify-between text-xs font-medium text-slate-700">
+                    <span>Xavfga munosabatingiz</span>
+                    <span className="font-mono-math">
+                      {riskStyle < 35 ? 'Ehtiyotkor' : riskStyle > 65 ? 'Tavakkalchi' : 'Muvozanatli'} ({riskStyle}%)
+                    </span>
                   </div>
-                  {classification.type === 'UZOQ_MUDDATLI_ISHONCH' && (
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={riskStyle}
+                    onChange={(e) => setRiskStyle(Number(e.target.value))}
+                    className="mt-1.5 w-full"
+                  />
+                  <div className="mt-0.5 flex justify-between text-[10px] text-slate-400">
+                    <span>Xavfsizlik ustun</span>
+                    <span>Maksimal foyda ustun</span>
+                  </div>
+                </div>
+
+                {(classification.type === 'QARAMA_QARSHI_RAQOBAT' ||
+                  classification.type === 'UZOQ_MUDDATLI_ISHONCH' ||
+                  classification.type === 'YASHIRIN_NIYAT_VA_MUOZANAT') && (
+                  <>
                     <div>
                       <div className="flex justify-between text-xs font-medium text-slate-700">
-                        <span>Aloqa davom etish ehtimoli</span>
-                        <span className="font-mono-math font-semibold">{scenario.matrixData.continuityPct}%</span>
+                        <span>"{scenario.matrixData.otherOptions[0]}" ehtimoli</span>
+                        <span className="font-mono-math font-semibold">{scenario.matrixData.opponentBeliefPct[0]}%</span>
                       </div>
                       <input
                         type="range"
-                        min={10}
-                        max={99}
-                        value={scenario.matrixData.continuityPct}
-                        onChange={(e) =>
+                        min={0}
+                        max={100}
+                        value={scenario.matrixData.opponentBeliefPct[0]}
+                        onChange={(e) => {
+                          const p0 = Number(e.target.value);
                           setScenario({
                             ...scenario,
-                            matrixData: { ...scenario.matrixData, continuityPct: Number(e.target.value) },
-                          })
-                        }
+                            matrixData: { ...scenario.matrixData, opponentBeliefPct: [p0, 100 - p0] },
+                          });
+                        }}
                         className="mt-1.5 w-full"
                       />
                     </div>
-                  )}
-                </>
-              )}
+                    {classification.type === 'UZOQ_MUDDATLI_ISHONCH' && (
+                      <div>
+                        <div className="flex justify-between text-xs font-medium text-slate-700">
+                          <span>Aloqa davom etish ehtimoli</span>
+                          <span className="font-mono-math font-semibold">{scenario.matrixData.continuityPct}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={10}
+                          max={99}
+                          value={scenario.matrixData.continuityPct}
+                          onChange={(e) =>
+                            setScenario({
+                              ...scenario,
+                              matrixData: { ...scenario.matrixData, continuityPct: Number(e.target.value) },
+                            })
+                          }
+                          className="mt-1.5 w-full"
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
 
-              {analysis.tippingPointUz && (
-                <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs leading-relaxed text-blue-950">
-                  {analysis.tippingPointUz}
-                </div>
-              )}
-            </div>
+                {analysis.tippingPointUz && (
+                  <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs leading-relaxed text-blue-950">
+                    {analysis.tippingPointUz}
+                  </div>
+                )}
+              </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-4 lg:col-span-7">
-              {chartData ? (
-                <PlotlyChart data={chartData.data} layout={chartData.layout} height={310} />
-              ) : (
-                <div className="flex h-[260px] flex-col items-center justify-center px-6 text-center text-xs text-slate-500">
-                  <div className="font-semibold text-slate-700">Matematik model: {analysis.classification.mathModelNameUz}</div>
-                  <p className="mt-1 max-w-md">{analysis.classification.whyThisModelUz}</p>
-                </div>
-              )}
-            </div>
-          </section>
+              <div className="rounded-xl border border-slate-200 bg-white p-4 lg:col-span-7">
+                {chartData ? (
+                  <PlotlyChart data={chartData.data} layout={chartData.layout} height={310} />
+                ) : (
+                  <div className="flex h-[260px] flex-col items-center justify-center px-6 text-center text-xs text-slate-500">
+                    <div className="font-semibold text-slate-700">Matematik model: {analysis.classification.mathModelNameUz}</div>
+                    <p className="mt-1 max-w-md">{analysis.classification.whyThisModelUz}</p>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
 
           {/* Collapsible Pro Math Details */}
           <div className="rounded-lg border border-slate-200 bg-white">

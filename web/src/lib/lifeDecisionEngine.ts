@@ -130,6 +130,31 @@ export interface LifeSensitivityChart {
   currentX?: number;
 }
 
+export interface PartnershipCoalitionCheck {
+  label: string;
+  key: string;
+  members: string[];
+  size: number;
+  standaloneValue: number;
+  shapleySum: number;
+  margin: number;
+  stable: boolean;
+}
+
+export interface PartnershipAnalysis {
+  totalValue: number;
+  unit: string;
+  isCoreStable: boolean;
+  partners: Array<{
+    name: string;
+    solo: number;
+    shapley: number;
+    gain: number;
+    sharePct: number;
+  }>;
+  coalitions: PartnershipCoalitionCheck[];
+}
+
 export interface LifeAnalysisResult {
   classification: SituationClassification;
   recommendedOption: string;
@@ -147,6 +172,7 @@ export interface LifeAnalysisResult {
     explanationUz: string;
   };
   sensitivityChart?: LifeSensitivityChart;
+  partnershipAnalysis?: PartnershipAnalysis;
   mathDetailsUz: Array<{ label: string; value: string }>;
 }
 
@@ -445,16 +471,30 @@ export async function analyzeLifeScenario(
     const sh = solveShapleyExact(ugir);
     const totalVal = safeFrac(pd.coalitionValues[coalitionKey(pd.partners)] ?? '0');
 
-    // Check Core inequalities for Shapley allocation
+    // Check Core inequalities for Shapley allocation and collect every proper coalition
     const warnings: LifeWarning[] = [];
+    const coalitions: PartnershipCoalitionCheck[] = [];
     const n = pd.partners.length;
     for (let mask = 1; mask < (1 << n) - 1; mask++) {
       const subset: string[] = [];
       for (let b = 0; b < n; b++) {
         if ((mask & (1 << b)) !== 0) subset.push(pd.partners[b]);
       }
-      const vSub = safeFrac(pd.coalitionValues[coalitionKey(subset)] ?? '0');
+      const key = coalitionKey(subset);
+      const vSub = safeFrac(pd.coalitionValues[key] ?? '0');
       const allocSub = sumFractions(subset.map((p) => safeFrac(sh.values[p])));
+      const margin = allocSub.sub(vSub);
+      const stable = fracGte(allocSub, vSub);
+      coalitions.push({
+        label: subset.join(' + '),
+        key,
+        members: subset,
+        size: subset.length,
+        standaloneValue: Number(vSub.valueOf().toFixed(2)),
+        shapleySum: Number(allocSub.valueOf().toFixed(2)),
+        margin: Number(margin.valueOf().toFixed(2)),
+        stable,
+      });
       if (fracGt(vSub, allocSub)) {
         const gap = vSub.sub(allocSub);
         warnings.push({
@@ -464,16 +504,31 @@ export async function analyzeLifeScenario(
         });
       }
     }
+    coalitions.sort((a, b) => a.size - b.size || Number(a.stable) - Number(b.stable));
 
     // Check standalone individual values for worstCase / bestCase context
-    const cards: LifeOptionCard[] = pd.partners.map((p) => {
+    const partnerRows: PartnershipAnalysis['partners'] = pd.partners.map((p) => {
       const phi = safeFrac(sh.values[p]);
       const solo = safeFrac(pd.coalitionValues[coalitionKey([p])] ?? '0');
-      const sharePct = totalVal.valueOf() > 0 ? ((phi.valueOf() / totalVal.valueOf()) * 100).toFixed(1) : '0';
+      const sharePct = totalVal.valueOf() > 0 ? Number(((phi.valueOf() / totalVal.valueOf()) * 100).toFixed(1)) : 0;
+      const gainOverSolo = phi.sub(solo);
+      return {
+        name: p,
+        solo: Number(solo.valueOf().toFixed(2)),
+        shapley: Number(phi.valueOf().toFixed(2)),
+        gain: Number(gainOverSolo.valueOf().toFixed(2)),
+        sharePct,
+      };
+    });
+
+    const cards: LifeOptionCard[] = pd.partners.map((p, idx) => {
+      const phi = safeFrac(sh.values[p]);
+      const solo = safeFrac(pd.coalitionValues[coalitionKey([p])] ?? '0');
+      const sharePct = partnerRows[idx].sharePct.toFixed(1);
       const gainOverSolo = phi.sub(solo);
       return {
         name: `${p}: ${fmtFracShort(phi, unit)} (${sharePct}%)`,
-        predictedReactionUz: `Yolgʻiz ishlaganda: ${fmtFracShort(solo, unit)} → Sheriklikdan sof foyda: +${fmtFracShort(gainOverSolo, unit)}`,
+        predictedReactionUz: `Yolgʻiz ishlaganda: ${fmtFracShort(solo, unit)} → Sheriklikdan sof foyda: ${gainOverSolo.valueOf() >= 0 ? '+' : ''}${fmtFracShort(gainOverSolo, unit)}`,
         expectedValue: `${fmtFracShort(phi, unit)} (${sharePct}%)`,
         expectedNumeric: phi.valueOf(),
         worstCase: fmtFracShort(solo, unit),
@@ -487,7 +542,8 @@ export async function analyzeLifeScenario(
     cards.sort((a, b) => b.expectedNumeric - a.expectedNumeric);
     cards.forEach((c, idx) => (c.rank = idx + 1));
 
-    if (warnings.length === 0) {
+    const isCoreStable = coalitions.every((c) => c.stable);
+    if (isCoreStable) {
       warnings.push({
         severity: 'info',
         title: 'Taqsimot barqaror (Core ichida)',
@@ -503,10 +559,17 @@ export async function analyzeLifeScenario(
       verifiedExact: true,
       optionCards: cards,
       warningsUz: warnings,
+      partnershipAnalysis: {
+        totalValue: Number(totalVal.valueOf().toFixed(2)),
+        unit,
+        isCoreStable,
+        partners: partnerRows,
+        coalitions,
+      },
       mathDetailsUz: [
         { label: 'Jami sheriklik qiymati v(N)', value: `${toExactString(totalVal)} ${unit}` },
         { label: 'Shapley aniq kasrlar', value: pd.partners.map((p) => `${p}=${sh.values[p]}`).join(', ') },
-        { label: 'Core barqarorlik tekshiruvi', value: warnings.some((w) => w.severity === 'warning') ? 'Ajralish xavfi bor' : 'Barqaror (PASS)' },
+        { label: 'Core barqarorlik tekshiruvi', value: isCoreStable ? 'Barqaror (PASS)' : 'Ajralish xavfi bor' },
       ],
     };
   }
