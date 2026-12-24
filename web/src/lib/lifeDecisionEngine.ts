@@ -155,6 +155,32 @@ export interface PartnershipAnalysis {
   coalitions: PartnershipCoalitionCheck[];
 }
 
+export interface SequentialBranchReply {
+  action: string;
+  myPayoff: number;
+  otherPayoff: number;
+  followerPayoff: number;
+  isBestReply: boolean;
+  isOnSpePath: boolean;
+  isIncredibleThreat: boolean;
+}
+
+export interface SequentialAnalysis {
+  firstMover: 'ME' | 'OTHER';
+  firstPlayerName: string;
+  secondPlayerName: string;
+  unit: string;
+  incredibleThreatCount: number;
+  branches: Array<{
+    firstAction: string;
+    isSpeBranch: boolean;
+    bestReplyIndex: number;
+    firstPlayerResult: number;
+    secondPlayerResult: number;
+    replies: SequentialBranchReply[];
+  }>;
+}
+
 export interface LifeAnalysisResult {
   classification: SituationClassification;
   recommendedOption: string;
@@ -173,6 +199,7 @@ export interface LifeAnalysisResult {
   };
   sensitivityChart?: LifeSensitivityChart;
   partnershipAnalysis?: PartnershipAnalysis;
+  sequentialAnalysis?: SequentialAnalysis;
   mathDetailsUz: Array<{ label: string; value: string }>;
 }
 
@@ -788,8 +815,11 @@ export async function analyzeLifeScenario(
       });
     }
 
-    const cards: LifeOptionCard[] = sd.firstOptions.map((fAct, i) => {
-      // Find rational follower reply for branch i
+    const failingSubgames = new Set(
+      spe.incredibleThreats.map((thr) => thr.failing_subgame).filter((s): s is string => Boolean(s)),
+    );
+
+    const branches: SequentialAnalysis['branches'] = sd.firstOptions.map((fAct, i) => {
       let bestReplyIdx = 0;
       let bestReplyVal = -Infinity;
       sd.replyOptions.forEach((_, j) => {
@@ -800,11 +830,48 @@ export async function analyzeLifeScenario(
           bestReplyIdx = j;
         }
       });
+      const isSpe = spe.speProfiles.some((p) => p.strategyLabels?.[p1] === fAct);
+      const hasSubgameThreat = failingSubgames.has(`n_${i}`);
+
+      const replies: SequentialBranchReply[] = sd.replyOptions.map((rAct, j) => {
+        const cell = sd.outcomes[i]?.[j] || { my: '0', other: '0' };
+        const myP = Number(safeFrac(cell.my).valueOf().toFixed(2));
+        const otherP = Number(safeFrac(cell.other).valueOf().toFixed(2));
+        const followerP = sd.firstMover === 'ME' ? otherP : myP;
+        const isBest = followerP >= bestReplyVal - 1e-9;
+        return {
+          action: rAct,
+          myPayoff: myP,
+          otherPayoff: otherP,
+          followerPayoff: followerP,
+          isBestReply: isBest,
+          isOnSpePath: isSpe && isBest && j === bestReplyIdx,
+          isIncredibleThreat: hasSubgameThreat && !isBest,
+        };
+      });
+
+      const chosenCell = sd.outcomes[i]?.[bestReplyIdx] || { my: '0', other: '0' };
+      const myRes = Number(safeFrac(chosenCell.my).valueOf().toFixed(2));
+      const otherRes = Number(safeFrac(chosenCell.other).valueOf().toFixed(2));
+
+      return {
+        firstAction: fAct,
+        isSpeBranch: isSpe,
+        bestReplyIndex: bestReplyIdx,
+        firstPlayerResult: sd.firstMover === 'ME' ? myRes : otherRes,
+        secondPlayerResult: sd.firstMover === 'ME' ? otherRes : myRes,
+        replies,
+      };
+    });
+
+    const cards: LifeOptionCard[] = sd.firstOptions.map((fAct, i) => {
+      const br = branches[i];
+      const bestReplyIdx = br.bestReplyIndex;
       const outCell = sd.outcomes[i]?.[bestReplyIdx] || { my: '0', other: '0' };
       const myVal = safeFrac(outCell.my).valueOf();
       const otherVal = safeFrac(outCell.other).valueOf();
       const allMy = sd.replyOptions.map((_, j) => safeFrac(sd.outcomes[i]?.[j]?.my ?? '0').valueOf());
-      const isSpe = spe.speProfiles.some((p) => p.strategyLabels?.[p1] === fAct);
+      const isSpe = br.isSpeBranch;
 
       return {
         name: sd.firstMover === 'ME' ? fAct : `Agar "${sd.otherName}" → ${fAct}`,
@@ -834,6 +901,14 @@ export async function analyzeLifeScenario(
       verifiedExact: true,
       optionCards: cards,
       warningsUz: warnings,
+      sequentialAnalysis: {
+        firstMover: sd.firstMover,
+        firstPlayerName: p1,
+        secondPlayerName: p2,
+        unit,
+        incredibleThreatCount: spe.incredibleThreats.length,
+        branches,
+      },
       mathDetailsUz: [
         { label: 'Yagona / optimal SPE', value: spe.speProfiles.map((p) => `{${Object.values(p.strategyLabels || {}).join(', ')}}`).join(' ; ') },
         { label: 'Jami oddiy Nash muvozanatlari', value: String(spe.normalFormPureNE.length) },

@@ -218,6 +218,55 @@ export function LifeDecisionView() {
     };
   }, [analysis]);
 
+  const sequentialChartData = useMemo(() => {
+    const sa = analysis?.sequentialAnalysis;
+    if (!sa) return null;
+    const labels = sa.branches.map((b) =>
+      b.isSpeBranch ? `★ ${b.firstAction}` : b.firstAction,
+    );
+    const myVals = sa.branches.map((b) =>
+      sa.firstMover === 'ME' ? b.firstPlayerResult : b.secondPlayerResult,
+    );
+    const otherVals = sa.branches.map((b) =>
+      sa.firstMover === 'ME' ? b.secondPlayerResult : b.firstPlayerResult,
+    );
+    const allVals = [...myVals, ...otherVals, 1];
+    const minVal = Math.min(0, ...allVals);
+    const maxVal = Math.max(...allVals);
+    return {
+      data: [
+        {
+          type: 'bar',
+          name: 'Menga (mantiqiy javobdan keyin)',
+          x: labels,
+          y: myVals,
+          text: myVals.map((v) => `${v}`),
+          textposition: 'outside',
+          marker: { color: '#059669' },
+        },
+        {
+          type: 'bar',
+          name: 'Qarshi tomonga',
+          x: labels,
+          y: otherVals,
+          text: otherVals.map((v) => `${v}`),
+          textposition: 'outside',
+          marker: { color: '#1D4ED8' },
+        },
+      ],
+      layout: {
+        barmode: 'group',
+        title: { text: 'Har bir yurishning yakuniy natijasi (mantiqiy javob hisobga olinganda)', font: { size: 13 } },
+        yaxis: {
+          title: sa.unit || 'Natija',
+          range: [minVal * 1.15, maxVal * 1.28],
+        },
+        margin: { t: 42, r: 20, b: 48, l: 52 },
+        legend: { orientation: 'h', y: -0.22 },
+      },
+    };
+  }, [analysis]);
+
   return (
     <div className="space-y-7">
       {/* Warm Uzbek hero */}
@@ -1117,6 +1166,280 @@ export function LifeDecisionView() {
                   })}
                 </div>
               </section>
+            </div>
+          ) : classification.type === 'KETMA_KET_YURISH' && analysis.sequentialAnalysis ? (
+            /* Sequential Moves Dedicated Visuals (Decision Tree + Backward Induction + Bar Chart) */
+            <div className="space-y-5">
+              <section className="grid gap-5 lg:grid-cols-12">
+                {/* Left: Live sequential controls */}
+                <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-5">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">Jonli stsenariy sozlamalari (What-If)</h3>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Kim birinchi yurishini yoki yakuniy ballarni oʻzgartiring — qaror daraxti va eng oqilona yoʻl darhol qayta hisoblanadi.
+                    </p>
+                  </div>
+
+                  <div>
+                    <div className="mb-1.5 text-xs font-medium text-slate-700">Kim birinchi qadam tashlaydi?</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setScenario({
+                            ...scenario,
+                            sequentialData: { ...scenario.sequentialData, firstMover: 'ME' },
+                          })
+                        }
+                        className={`rounded-md border px-2.5 py-2 text-xs font-medium transition-colors ${
+                          scenario.sequentialData.firstMover === 'ME'
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        Men birinchi
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setScenario({
+                            ...scenario,
+                            sequentialData: { ...scenario.sequentialData, firstMover: 'OTHER' },
+                          })
+                        }
+                        className={`rounded-md border px-2.5 py-2 text-xs font-medium transition-colors ${
+                          scenario.sequentialData.firstMover === 'OTHER'
+                            ? 'border-slate-900 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        Qarshi tomon birinchi
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {scenario.sequentialData.firstOptions.map((fOpt, i) =>
+                      scenario.sequentialData.replyOptions.map((rOpt, j) => {
+                        const cell = scenario.sequentialData.outcomes[i]?.[j] || { my: '0', other: '0' };
+                        const rep = analysis.sequentialAnalysis!.branches[i]?.replies[j];
+                        return (
+                          <div
+                            key={`${i}-${j}`}
+                            className={`rounded-lg border p-2.5 ${
+                              rep?.isOnSpePath
+                                ? 'border-emerald-300 bg-emerald-50/50'
+                                : rep?.isIncredibleThreat
+                                  ? 'border-rose-200 bg-rose-50/40'
+                                  : 'border-slate-200 bg-slate-50/60'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-slate-800">
+                              <span className="truncate">
+                                {fOpt} <span className="text-slate-400">→</span> {rOpt}
+                              </span>
+                              {rep?.isOnSpePath && (
+                                <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">
+                                  SPE
+                                </span>
+                              )}
+                              {rep?.isIncredibleThreat && (
+                                <span className="shrink-0 rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-semibold text-rose-800">
+                                  Poʻpisa
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-2 grid grid-cols-2 gap-2">
+                              <label className="block text-[10px] text-slate-500">
+                                Menga ({scenario.unitLabel})
+                                <input
+                                  value={cell.my}
+                                  onChange={(e) => {
+                                    const outcomes = scenario.sequentialData.outcomes.map((row, ri) =>
+                                      ri === i ? row.map((c, ci) => (ci === j ? { ...c, my: e.target.value } : c)) : row,
+                                    );
+                                    setScenario({ ...scenario, sequentialData: { ...scenario.sequentialData, outcomes } });
+                                  }}
+                                  className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono-math text-xs text-slate-900"
+                                />
+                              </label>
+                              <label className="block text-[10px] text-slate-500">
+                                Ularga ({scenario.unitLabel})
+                                <input
+                                  value={cell.other}
+                                  onChange={(e) => {
+                                    const outcomes = scenario.sequentialData.outcomes.map((row, ri) =>
+                                      ri === i ? row.map((c, ci) => (ci === j ? { ...c, other: e.target.value } : c)) : row,
+                                    );
+                                    setScenario({ ...scenario, sequentialData: { ...scenario.sequentialData, outcomes } });
+                                  }}
+                                  className="mt-0.5 w-full rounded border border-slate-300 bg-white px-2 py-1 font-mono-math text-xs text-slate-900"
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        );
+                      }),
+                    )}
+                  </div>
+                </div>
+
+                {/* Right: Visual Decision Tree (Backward Induction) */}
+                <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 lg:col-span-7">
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        Qarorlar daraxti (Navbatma-navbat yurish)
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Oxiridan boshiga qarab hisoblash: avval 2-qadamda har bir javobning eng foydalisi tanlanadi, soʻng 1-qadam hal qilinadi.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[10px] font-medium">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800 ring-1 ring-emerald-200">
+                        <span className="h-2 w-2 rounded-full bg-emerald-600" /> Optimal (SPE)
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-blue-800 ring-1 ring-blue-200">
+                        <span className="h-2 w-2 rounded-full bg-blue-600" /> Mantiqiy javob
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-rose-800 ring-1 ring-rose-200">
+                        <span className="h-2 w-2 rounded-full bg-rose-500" /> Boʻsh poʻpisa
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Root node */}
+                  <div className="flex flex-col items-center">
+                    <div className="rounded-lg border-2 border-slate-900 bg-slate-900 px-4 py-2 text-center text-white shadow-xs">
+                      <div className="text-[10px] font-medium tracking-wider text-slate-300 uppercase">
+                        1-qadam (Boshlanishi)
+                      </div>
+                      <div className="text-xs font-semibold">{analysis.sequentialAnalysis.firstPlayerName}</div>
+                    </div>
+                    <div className="h-5 w-0.5 bg-slate-300" />
+                  </div>
+
+                  {/* Branches */}
+                  <div
+                    className={`grid gap-4 ${
+                      analysis.sequentialAnalysis.branches.length >= 2 ? 'sm:grid-cols-2' : 'grid-cols-1'
+                    }`}
+                  >
+                    {analysis.sequentialAnalysis.branches.map((br, i) => (
+                      <div
+                        key={i}
+                        className={`flex flex-col rounded-xl border-2 p-3.5 transition-all ${
+                          br.isSpeBranch
+                            ? 'border-emerald-500 bg-emerald-50/40'
+                            : 'border-slate-200 bg-slate-50/60'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div
+                              className={`text-[10px] font-semibold uppercase tracking-wide ${
+                                br.isSpeBranch ? 'text-emerald-700' : 'text-slate-500'
+                              }`}
+                            >
+                              {br.isSpeBranch ? '★ Eng oqilona tanlov' : 'Muqobil tanlov'}
+                            </div>
+                            <div className="mt-0.5 text-xs font-semibold text-slate-900">{br.firstAction}</div>
+                          </div>
+                          <span
+                            className={`rounded-md px-1.5 py-0.5 font-mono-math text-[10px] font-bold ${
+                              br.isSpeBranch ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {br.firstPlayerResult}
+                          </span>
+                        </div>
+
+                        <div className="my-2.5 flex items-center gap-2 text-[10px] font-medium text-slate-500">
+                          <span className="h-px flex-1 bg-slate-200" />
+                          <span>2-qadam: {analysis.sequentialAnalysis!.secondPlayerName}</span>
+                          <span className="h-px flex-1 bg-slate-200" />
+                        </div>
+
+                        <div className="space-y-2">
+                          {br.replies.map((rep, j) => (
+                            <div
+                              key={j}
+                              className={`rounded-lg border p-2.5 transition-all ${
+                                rep.isOnSpePath
+                                  ? 'border-emerald-500 bg-white ring-1 ring-emerald-300'
+                                  : rep.isBestReply
+                                    ? 'border-blue-300 bg-white'
+                                    : rep.isIncredibleThreat
+                                      ? 'border-dashed border-rose-400 bg-rose-50/70'
+                                      : 'border-dashed border-slate-200 bg-white/60 opacity-75'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="text-[11px] font-semibold text-slate-900">{rep.action}</span>
+                                <span
+                                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
+                                    rep.isOnSpePath
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : rep.isBestReply
+                                        ? 'bg-blue-100 text-blue-800'
+                                        : rep.isIncredibleThreat
+                                          ? 'bg-rose-100 text-rose-800'
+                                          : 'bg-slate-100 text-slate-500'
+                                  }`}
+                                >
+                                  {rep.isOnSpePath
+                                    ? '✓ SPE yoʻli'
+                                    : rep.isBestReply
+                                      ? '✓ Mantiqiy javob'
+                                      : rep.isIncredibleThreat
+                                        ? '⚠ Boʻsh poʻpisa'
+                                        : '✕ Tanlamaydi'}
+                                </span>
+                              </div>
+                              <div className="mt-2 grid grid-cols-2 gap-1.5 rounded bg-slate-50 px-2 py-1 font-mono-math text-[10px]">
+                                <div>
+                                  <span className="text-slate-500">Men: </span>
+                                  <strong className="text-slate-900">
+                                    {rep.myPayoff} {analysis.sequentialAnalysis!.unit}
+                                  </strong>
+                                </div>
+                                <div>
+                                  <span className="text-slate-500">Ular: </span>
+                                  <strong className="text-slate-900">
+                                    {rep.otherPayoff} {analysis.sequentialAnalysis!.unit}
+                                  </strong>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Backward induction mini-summary */}
+                  <div className="rounded-lg border border-blue-200 bg-blue-50/70 p-3 text-xs leading-relaxed text-blue-950">
+                    <div className="font-semibold">Oxiridan boshiga qarab xulosa (Backward Induction):</div>
+                    <p className="mt-0.5">
+                      {analysis.sequentialAnalysis.branches.map((b, idx) => (
+                        <span key={idx}>
+                          Agar «<strong>{b.firstAction}</strong>» tanlansa, {analysis.sequentialAnalysis!.secondPlayerName} «
+                          <strong>{b.replies[b.bestReplyIndex]?.action}</strong>» deb javob beradi (
+                          {analysis.sequentialAnalysis!.firstPlayerName}: {b.firstPlayerResult} {analysis.sequentialAnalysis!.unit})
+                          {idx < analysis.sequentialAnalysis!.branches.length - 1 ? '; ' : '.'}
+                        </span>
+                      ))}
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              {/* Branch outcome comparison chart */}
+              {sequentialChartData && (
+                <section className="rounded-xl border border-slate-200 bg-white p-5">
+                  <PlotlyChart data={sequentialChartData.data} layout={sequentialChartData.layout} height={280} />
+                </section>
+              )}
             </div>
           ) : (
             /* What-If Sliders & Sensitivity Chart (Other models) */

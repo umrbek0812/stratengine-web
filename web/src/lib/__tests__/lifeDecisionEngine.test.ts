@@ -47,6 +47,12 @@ describe('Hayotiy Qaror Yordamchisi — Classifier & Exact Math Engine', () => {
     expect(res.recommendedOption).toContain('Oshirish');
     expect(res.verifiedExact).toBe(true);
     expect(res.optionCards.some((c) => c.badgesUz.some((b) => b.includes('SPE')))).toBe(true);
+    expect(res.sequentialAnalysis).toBeDefined();
+    expect(res.sequentialAnalysis?.branches.length).toBe(2);
+    expect(res.sequentialAnalysis?.branches[0].isSpeBranch).toBe(true);
+    expect(res.sequentialAnalysis?.branches[0].replies.some((r) => r.isOnSpePath)).toBe(true);
+    expect(res.sequentialAnalysis?.branches[0].firstPlayerResult).toBe(9);
+    expect(res.sequentialAnalysis?.branches[0].secondPlayerResult).toBe(7);
   });
 
   it('4. Sheriklik 3-sherik foydasi computes exact Shapley share (2/3, 1/6, 1/6) & Core breakaway warning', async () => {
